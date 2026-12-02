@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test tools
+        run: brew install luajit ffmpeg
+      - name: Build, generate fixtures, run all suites
+        run: make test
+      - name: Upload plugin bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEICLive.lrplugin
+          path: HEICLive.lrplugin

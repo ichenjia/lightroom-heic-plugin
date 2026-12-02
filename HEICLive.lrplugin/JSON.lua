@@ -126,6 +126,80 @@ parseValue = function(str, pos)
 	fail(pos, c == '' and 'unexpected end of input' or ("unexpected '" .. c .. "'"))
 end
 
+-- Encoding -------------------------------------------------------------------
+
+local encodeEscapes = { ['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
+
+local function encodeString(s)
+	return '"' .. s:gsub('[%c"\\]', function(c)
+		return encodeEscapes[c] or string.format('\\u%04x', c:byte())
+	end) .. '"'
+end
+
+local function isArray(t)
+	if next(t) == nil then return getmetatable(t) == JSON.arrayMeta end
+	local n = 0
+	for k in pairs(t) do
+		if type(k) ~= 'number' or k < 1 or k % 1 ~= 0 then return false end
+		n = n + 1
+	end
+	return n == #t
+end
+
+JSON.arrayMeta = {}
+
+--- Marks an (possibly empty) table to encode as a JSON array.
+function JSON.array(t)
+	return setmetatable(t or {}, JSON.arrayMeta)
+end
+
+local function encodeValue(v, out)
+	local t = type(v)
+	if v == nil or v == JSON.null then
+		out[#out + 1] = 'null'
+	elseif t == 'boolean' then
+		out[#out + 1] = v and 'true' or 'false'
+	elseif t == 'number' then
+		if v ~= v or v == math.huge or v == -math.huge then error('cannot encode non-finite number', 0) end
+		out[#out + 1] = (v % 1 == 0 and math.abs(v) < 1e15) and string.format('%d', v) or string.format('%.14g', v)
+	elseif t == 'string' then
+		out[#out + 1] = encodeString(v)
+	elseif t == 'table' then
+		if isArray(v) then
+			out[#out + 1] = '['
+			for i = 1, #v do
+				if i > 1 then out[#out + 1] = ',' end
+				encodeValue(v[i], out)
+			end
+			out[#out + 1] = ']'
+		else
+			local keys = {}
+			for k in pairs(v) do
+				if type(k) ~= 'string' then error('object keys must be strings', 0) end
+				keys[#keys + 1] = k
+			end
+			table.sort(keys)
+			out[#out + 1] = '{'
+			for i, k in ipairs(keys) do
+				if i > 1 then out[#out + 1] = ',' end
+				out[#out + 1] = encodeString(k)
+				out[#out + 1] = ':'
+				encodeValue(v[k], out)
+			end
+			out[#out + 1] = '}'
+		end
+	else
+		error('cannot encode ' .. t, 0)
+	end
+end
+
+--- Encodes a Lua value as JSON (object keys sorted for deterministic output).
+function JSON.encode(v)
+	local out = {}
+	encodeValue(v, out)
+	return table.concat(out)
+end
+
 --- Decodes a JSON document. JSON null becomes JSON.null (so arrays keep their length).
 function JSON.decode(str)
 	if type(str) ~= 'string' then error('JSON.decode expects a string', 0) end

@@ -7,7 +7,7 @@ local function field(id, title, browsable)
 end
 
 return {
-	schemaVersion = 1,
+	schemaVersion = 2,
 	metadataFieldsForPhotos = {
 		field('livePhoto', 'Live Photo', true),
 		field('liveVideo', 'Live Video File'),
@@ -34,5 +34,8 @@ return {
 		field('sourcePhoto', 'Extracted From'),
 		field('frameOffset', 'Time From Key Photo'),
 		field('layerRange', 'Layer Value Range'),
+		field('inheritedExposure', 'Exposure (Inherited)'),
+		field('selectionReason', 'Why Selected'),
+		field('keyFrameStatus', 'Key Photo Review', true),
 	},
 }

@@ -1,0 +1,29 @@
+{
+  "frameAccuracyVFR" : {
+    "frames" : 40,
+    "generatorDefaultTolerance" : 2,
+    "generatorZeroTolerance" : 40,
+    "readerSeek" : 40
+  },
+  "hdrOutput" : {
+    "generatorDefault" : {
+      "bitsPerComponent" : 16,
+      "colorSpace" : "?"
+    },
+    "generatorMatchSource" : {
+      "bitsPerComponent" : 16,
+      "colorSpace" : "kCGColorSpaceITUR_2100_HLG"
+    },
+    "readerNativeBuffer" : {
+      "bitsPerComponent" : 10,
+      "pixelFormat" : "x420"
+    }
+  },
+  "latencyMs" : {
+    "clip" : "1440x1920 hvc1",
+    "generatorMedian" : 16.170000000000002,
+    "generatorP95" : 20.100000000000001,
+    "readerMedian" : 16.289999999999999,
+    "readerP95" : 20.41
+  }
+}

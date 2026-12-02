@@ -24,7 +24,7 @@ T.suite('Plugin structure', {
 		T.eq(info.LrToolkitIdentifier, 'com.softmaxdata.lightroom.heiclive')
 		T.truthy(info.LrSdkVersion >= info.LrSdkMinimumVersion)
 		for _, list in ipairs({ info.LrLibraryMenuItems, info.LrExportMenuItems }) do
-			T.eq(#list, 3)
+			T.eq(#list, 4)
 			for _, item in ipairs(list) do
 				T.truthy(mock.exists(PLUGIN .. '/' .. item.file), item.file)
 				T.truthy(type(item.title) == 'string' and not item.title:find('&', 1, true), 'menu title ' .. item.title)
@@ -46,7 +46,7 @@ T.suite('Plugin structure', {
 		end
 		local Fields = require 'Fields'
 		local used = {}
-		for _, ids in ipairs({ Fields.INFO_IDS, Fields.DERIVED_IDS }) do
+		for _, ids in ipairs({ Fields.INFO_IDS, Fields.DERIVED_IDS, Fields.SELECTOR_IDS }) do
 			for _, id in ipairs(ids) do
 				T.truthy(seen[id], 'Fields uses undeclared field ' .. id)
 				used[id] = true
@@ -61,6 +61,19 @@ T.suite('Plugin structure', {
 			if item == 'com.softmaxdata.lightroom.heiclive.*' then found = true end
 		end
 		T.truthy(found)
+	end },
+	{ 'bundled selector app is a signed universal macOS 13+ bundle', function()
+		local app = PLUGIN .. '/bin/LiveKeySelector.app'
+		T.eq(mock.execute('test -x ' .. app .. '/Contents/MacOS/LiveKeySelector'), 0)
+		T.eq(mock.execute('codesign --verify ' .. app .. ' 2>/dev/null'), 0)
+		local p = io.popen('lipo -archs ' .. app .. '/Contents/MacOS/LiveKeySelector')
+		local archs = p:read('*a')
+		p:close()
+		T.contains(archs, 'arm64')
+		T.contains(archs, 'x86_64')
+		local plist = mock.readFile(app .. '/Contents/Info.plist')
+		T.contains(plist, '<string>13.0</string>')
+		T.contains(plist, 'com.softmaxdata.heiclive.selector')
 	end },
 	{ 'bundled heictool is an executable universal binary', function()
 		local bin = PLUGIN .. '/bin/heictool'

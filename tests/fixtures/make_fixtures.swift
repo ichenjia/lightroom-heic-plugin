@@ -227,6 +227,15 @@ struct MakeFixtures {
     }
 
     static func main() {
+        if CommandLine.arguments.count > 2 && CommandLine.arguments[1] == "--bench" {
+            let dir = URL(fileURLWithPath: CommandLine.arguments[2])
+            BenchClips.write(dir, still: { url, p, w, h in
+                let img = cgImage(gradient(w, h, CIColor(red: 0.5, green: 0.4, blue: 0.3), CIColor(red: 0.2, green: 0.3, blue: 0.6)))
+                writeImage(url, type: .heic, images: [(img, p)])
+            }, props: { props(cid: $0) })
+            print("bench clips written to \(dir.path)")
+            return
+        }
         let out = URL(fileURLWithPath: CommandLine.arguments[1])
         try! FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let f = { (name: String) in out.appendingPathComponent(name) }
@@ -252,10 +261,20 @@ struct MakeFixtures {
         }
         writeImage(f("burst.HEIC"), type: .heic, images: burst)
 
+        Clips.writeAll(out, still: { url, p, w, h in
+            let img = cgImage(gradient(w, h, CIColor(red: 0.5, green: 0.4, blue: 0.3), CIColor(red: 0.2, green: 0.3, blue: 0.6)))
+            writeImage(url, type: .heic, images: [(img, p)])
+        }, props: { props(cid: $0) })
+
         let meta: [String: Any] = [
             "liveCID": liveCID, "renamedCID": renamedCID, "fps": fps, "frameCount": frameCount,
             "stillFrame": stillFrame, "stillTime": Double(stillFrame) / Double(fps),
             "videoStoredSize": [320, 240], "photoSize": [640, 480],
+            "vfrStillFrame": 17, "hdrStillFrame": 5, "analysisStillFrame": 5,
+            "analysisPlan": (0..<60).map { i -> [String: Any] in
+                let p = Clips.analysisPlan(i)
+                return ["index": i, "blur": p.blur, "scene": p.scene, "gain": p.gain]
+            },
         ]
         try! JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys]).write(to: f("meta.json"))
         print("fixtures written to \(out.path)")

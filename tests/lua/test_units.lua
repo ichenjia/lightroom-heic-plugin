@@ -10,6 +10,10 @@ T.suite('Util', {
 		T.eq(Util.stem('/a/b/IMG.1.HEIC'), 'IMG.1')
 		T.eq(Util.stem('/a/b/.hidden'), '.hidden')
 		T.eq(Util.outputDir('/x y/IMG_1234.HEIC', '_live'), '/x y/IMG_1234_live')
+		-- never write inside packages
+		T.eq(Util.outputDir('/d/IMG_9001.pvt/IMG_9001.HEIC', '_live'), '/d/IMG_9001_live')
+		T.eq(Util.safeDir('/u/Pictures/Photos Library.photoslibrary/originals/A/x.heic'), '/u/Pictures')
+		T.eq(Util.safeDir('/a/b/c.HEIC'), '/a/b')
 	end },
 	{ 'still detection', function()
 		local Util = require 'Util'

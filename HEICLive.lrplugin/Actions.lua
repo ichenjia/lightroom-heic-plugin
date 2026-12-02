@@ -148,4 +148,149 @@ function Actions.extractLayers(ctx, photos, opts)
 	return summary
 end
 
+-- Live Key Photo selector -------------------------------------------------------
+
+-- Crop is excluded when copying develop settings: the video frame's field of view
+-- differs from the still's, so the original crop rectangle would not line up.
+local NON_TRANSFERABLE = {
+	CropTop = true, CropLeft = true, CropBottom = true, CropRight = true, CropAngle = true,
+	CropConstrainAspectRatio = true, HasCrop = true,
+}
+
+--- Copies rating / label / keywords (and optionally develop settings) from the
+--- original onto a newly imported frame. Must run inside write access.
+function Actions.copyFromOriginal(src, dst, opts)
+	if opts.copyMetadata then
+		local rating = src:getRawMetadata('rating')
+		if rating then dst:setRawMetadata('rating', rating) end
+		local label = src:getFormattedMetadata('label')
+		if label and label ~= '' then dst:setRawMetadata('label', label) end
+		for _, kw in ipairs(src:getRawMetadata('keywords') or {}) do dst:addKeyword(kw) end
+	end
+	if opts.copyDevelop then
+		local settings, copy = src:getDevelopSettings() or {}, {}
+		for k, v in pairs(settings) do
+			if not NON_TRANSFERABLE[k] then copy[k] = v end
+		end
+		dst:applyDevelopSettings(copy, 'HEIC Live: settings from original')
+	end
+end
+
+local function recommendationText(e)
+	local r = e.recommendation
+	if type(r) ~= 'table' then return nil end
+	local parts = {}
+	if r.rank then parts[#parts + 1] = 'Recommendation #' .. tostring(r.rank) end
+	if type(r.confidence) == 'string' and r.confidence ~= '' then parts[#parts + 1] = r.confidence .. ' confidence' end
+	local text = table.concat(parts, ', ')
+	if type(r.reasons) == 'table' and #r.reasons > 0 then
+		text = text .. (text ~= '' and ': ' or '') .. table.concat(r.reasons, ' ')
+	end
+	return text ~= '' and text or nil
+end
+
+--- Applies a batch of selector events to the catalog in ONE write transaction.
+--- photosById maps the session photo ids to LrPhoto objects (falls back to path).
+function Actions.importSelectorEvents(ctx, events, opts, photosById, summary)
+	local plan = {}
+	for _, e in ipairs(events) do
+		local original = photosById[tostring(e.photoId)] or (e.photoPath and ctx.catalog:findPhotoByPath(e.photoPath))
+		local name = e.photoPath and Util.leafName(e.photoPath) or tostring(e.photoId)
+		if e.type == 'error' then
+			summary.errors[#summary.errors + 1] = name .. ': ' .. tostring(e.message)
+			plan[#plan + 1] = { original = original, status = 'error: ' .. tostring(e.message) }
+		elseif not original then
+			summary.errors[#summary.errors + 1] = name .. ': original is no longer in the catalog'
+		elseif e.type == 'selected' then
+			plan[#plan + 1] = { original = original, event = e }
+		elseif e.type == 'keptOriginal' then
+			plan[#plan + 1] = { original = original, status = 'original kept' }
+		elseif e.type == 'skipped' then
+			plan[#plan + 1] = { original = original, status = 'skipped' }
+			summary.skipped[#summary.skipped + 1] = name .. ': skipped'
+		elseif e.type == 'needsReview' then
+			plan[#plan + 1] = { original = original, status = 'needs review' }
+			summary.skipped[#summary.skipped + 1] = name .. ': flagged for review — ' .. tostring(e.reason or '')
+		end
+	end
+	if #plan == 0 then return end
+	writeAccess(ctx, 'Live Key Photos', function()
+		for _, p in ipairs(plan) do
+			if p.event then
+				local e = p.event
+				local indices = {}
+				for _, f in ipairs(e.frames or {}) do
+					local photo, added = Actions.addOrFind(ctx, f.path, opts.stack and p.original or nil)
+					if added then
+						summary.added = summary.added + 1
+						Actions.copyFromOriginal(p.original, photo, opts)
+					end
+					setFields(ctx, photo, {
+						heicRole = 'selected frame',
+						sourcePhoto = Util.leafName(p.original:getRawMetadata('path')),
+						frameOffset = type(f.offset) == 'number' and string.format('%+.3f s', f.offset) or nil,
+						inheritedExposure = type(f.inheritedExposure) == 'string'
+							and (f.inheritedExposure .. ' (from the still photo, not measured for this frame)') or nil,
+						selectionReason = recommendationText(e),
+					}, Fields.DERIVED_IDS)
+					indices[#indices + 1] = tostring(f.index)
+				end
+				p.original:setPropertyForPlugin(ctx.plugin, 'keyFrameStatus',
+					'alternative selected (frame ' .. table.concat(indices, ', ') .. ')')
+			elseif p.original then
+				p.original:setPropertyForPlugin(ctx.plugin, 'keyFrameStatus', p.status)
+			end
+			summary.processed = summary.processed + 1
+		end
+	end)
+end
+
+--- The whole selector workflow. ctx.selector supplies the environment (see
+--- KeyFrameSession) plus appPath, sessionsDir and prefs.
+function Actions.selectKeyFrames(ctx, photos, opts)
+	local KeyFrameSession = require 'KeyFrameSession'
+	local summary = newSummary()
+	local list, byId = {}, {}
+	for i, photo in ipairs(photos) do
+		local path = photo:getRawMetadata('path')
+		if Util.isStill(path) then
+			local id = tostring(photo.localIdentifier or i)
+			list[#list + 1] = { id = id, path = path }
+			byId[id] = photo
+		else
+			summary.skipped[#summary.skipped + 1] = Util.leafName(path) .. ': not a HEIC or JPEG still'
+		end
+	end
+	if #list == 0 then return summary end
+
+	local sel = ctx.selector
+	local paths = {}
+	for i, p in ipairs(list) do paths[i] = p.path end
+	local id = KeyFrameSession.sessionId(paths)
+	local dir = sel.sessionsDir .. '/' .. id
+	if opts.startOver then
+		sel.deleteFile(dir .. '/events.jsonl')
+		sel.deleteFile(dir .. '/state.json')
+		sel.prefs['selector_seq_' .. id] = nil
+	end
+	local session = KeyFrameSession.build(list, opts, dir)
+	local result = KeyFrameSession.run(sel, session, dir .. '/session.json', sel.appPath,
+		sel.prefs['selector_seq_' .. id] or 0,
+		function(events)
+			Actions.importSelectorEvents(ctx, events, opts, byId, summary)
+			ctx.progress(summary.processed, #list, string.format('%d of %d decided', summary.processed, #list))
+		end)
+	sel.prefs['selector_seq_' .. id] = result.lastSeq
+	summary.selectorResult = result.reason
+	if result.reason == 'cancelled' then
+		-- Normal: the photographer closed the selector with photos still undecided.
+		summary.cancelled = true
+		summary.note = 'Run Select Live Photo Key Frames again on the same photos to resume where you left off.'
+	elseif result.reason ~= 'completed' then
+		summary.errors[#summary.errors + 1] = 'Selector: ' .. result.reason
+			.. '. Run the command again on the same photos to resume.'
+	end
+	return summary
+end
+
 return Actions

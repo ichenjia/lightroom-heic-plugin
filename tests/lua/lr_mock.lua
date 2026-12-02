@@ -42,9 +42,29 @@ function M.newCatalog(pluginId, fieldDefs)
 	function Photo:getRawMetadata(key)
 		if key == 'path' then return self.path end
 		if key == 'isInStackInFolder' then return self.stackParent ~= nil or #self.stackChildren > 0 end
+		if key == 'rating' then return self.raw.rating end
+		if key == 'keywords' then return self.keywords end
 		error('mock getRawMetadata: unsupported key ' .. tostring(key))
 	end
-	function Photo:getFormattedMetadata(key) return self:getRawMetadata(key) end
+	function Photo:getFormattedMetadata(key)
+		if key == 'label' then return self.raw.label or '' end
+		return self:getRawMetadata(key)
+	end
+	function Photo:setRawMetadata(key, value)
+		assert(cat.inWrite, 'setRawMetadata called outside withWriteAccessDo')
+		assert(key == 'rating' or key == 'label', 'mock setRawMetadata: unsupported key ' .. tostring(key))
+		self.raw[key] = value
+	end
+	function Photo:addKeyword(kw)
+		assert(cat.inWrite, 'addKeyword called outside withWriteAccessDo')
+		self.keywords[#self.keywords + 1] = kw
+	end
+	function Photo:getDevelopSettings() return self.develop end
+	function Photo:applyDevelopSettings(settings, historyName)
+		assert(cat.inWrite, 'applyDevelopSettings called outside withWriteAccessDo')
+		assert(type(historyName) == 'string', 'history name expected')
+		for k, v in pairs(settings) do self.develop[k] = v end
+	end
 	function Photo:setPropertyForPlugin(plugin, id, value)
 		assert(cat.inWrite, 'setPropertyForPlugin called outside withWriteAccessDo')
 		assert(plugin and plugin.id == pluginId, 'wrong plugin object')
@@ -59,7 +79,9 @@ function M.newCatalog(pluginId, fieldDefs)
 	function cat:_add(path, stackWith, position)
 		assert(not self.byPath[path], 'photo already in catalog: ' .. path)
 		assert(exists(path), 'addPhoto: file does not exist: ' .. path)
-		local p = setmetatable({ path = path, props = {}, stackChildren = {} }, Photo)
+		cat.nextId = (cat.nextId or 1000) + 1
+		local p = setmetatable({ path = path, props = {}, stackChildren = {}, raw = {}, keywords = {}, develop = {},
+			localIdentifier = cat.nextId }, Photo)
 		if stackWith then
 			assert(self.byPath[stackWith.path] == stackWith, 'stackWith is not a catalog photo')
 			assert(position == 'above' or position == 'below', 'bad stack position ' .. tostring(position))
@@ -96,7 +118,8 @@ end
 -- SDK namespaces
 
 function M.install(opts)
-	local state = { messages = {}, dialogs = {}, dialogResult = opts.dialogResult or 'ok', prefs = {}, executed = {} }
+	local state = { messages = {}, dialogs = {}, dialogResult = opts.dialogResult or 'ok', prefs = opts.prefsTable or {},
+		executed = {}, clock = 1000, launches = {} }
 	M.state = state
 
 	local LrPathUtils = {
@@ -104,22 +127,35 @@ function M.install(opts)
 		parent = function(p) return p:match('^(.*)/[^/]*$') end,
 		leafName = function(p) return p:match('([^/]+)$') end,
 		getStandardFilePath = function(kind)
-			assert(kind == 'temp', 'mock only supports temp')
-			return opts.tempDir
+			if kind == 'temp' then return opts.tempDir end
+			if kind == 'appData' then return opts.appDataDir or (opts.tempDir .. '/appData') end
+			error('mock getStandardFilePath: unsupported ' .. tostring(kind))
 		end,
 	}
 	local LrFileUtils = {
 		exists = function(p) return exists(p) and 'file' or false end,
 		readFile = readFile,
 		delete = function(p) return os.remove(p) end,
+		createAllDirectories = function(p) return execute('mkdir -p ' .. sh(p)) == 0 end,
 	}
 	local LrTasks = {
 		execute = function(cmd)
 			state.executed[#state.executed + 1] = cmd
+			-- The plugin launches the GUI app with `open -n -a APP --args --session FILE`.
+			-- Tests run the same app binary headless with a decision script instead.
+			local app, session = cmd:match("^open %-n %-a '(.-)' %-%-args %-%-session '(.-)'$")
+			if app then
+				state.launches[#state.launches + 1] = { app = app, session = session }
+				if opts.onLaunch then return opts.onLaunch(app, session) end
+				return execute(sh(app .. '/Contents/MacOS/LiveKeySelector') .. ' --session ' .. sh(session)
+					.. ' --script ' .. sh(opts.selectorScript) .. ' 2>/dev/null')
+			end
 			return execute(cmd)
 		end,
 		startAsyncTask = function(fn) fn() end,
+		sleep = function(s) state.clock = state.clock + s end, -- fake clock: tests never actually wait
 	}
+	local LrDate = { currentTime = function() return state.clock end }
 	local ctxObj = { addFailureHandler = function() end, addCleanupHandler = function() end }
 	local LrFunctionContext = {
 		callWithContext = function(_, fn, ...) return fn(ctxObj, ...) end,
@@ -135,6 +171,7 @@ function M.install(opts)
 			return state.dialogResult
 		end,
 		attachErrorDialogToFunctionContext = function() end,
+		runOpenPanel = function() return opts.openPanelResult end,
 	}
 	local function node(kind)
 		return function(_, t) t = t or {}; t._kind = kind; return t end
@@ -166,7 +203,7 @@ function M.install(opts)
 		LrApplication = { activeCatalog = function() return opts.catalog end },
 		LrBinding = LrBinding, LrDialogs = LrDialogs, LrFileUtils = LrFileUtils,
 		LrFunctionContext = LrFunctionContext, LrPathUtils = LrPathUtils, LrPrefs = LrPrefs,
-		LrProgressScope = LrProgressScope, LrTasks = LrTasks, LrView = LrView,
+		LrProgressScope = LrProgressScope, LrTasks = LrTasks, LrView = LrView, LrDate = LrDate,
 	}
 	_G.import = function(name)
 		return assert(modules[name], 'mock SDK has no module ' .. name)

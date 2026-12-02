@@ -1,0 +1,73 @@
+{
+  "dataset": "/Users/jiachen/Code/lightroom_heic_plugin/build/eval-synthetic",
+  "synthetic": true,
+  "datasetNote": "Labels derived from the fixture construction plan (blur radius / over-exposure), not human judgement.",
+  "tolerance": 2,
+  "mode": "auto",
+  "summary": {
+    "photos": 1,
+    "errors": 0,
+    "top1Acceptance": {
+      "rate": 1.0,
+      "n": 1
+    },
+    "top3Acceptance": {
+      "rate": 1.0,
+      "n": 1
+    },
+    "agreementWithHuman": {
+      "rate": 0.0,
+      "n": 1
+    },
+    "falseRecommendationRate": null,
+    "blinkAccuracy": null,
+    "sharpnessKendallTau": {
+      "mean": 0.8,
+      "n": 1
+    },
+    "diversity": {
+      "meanCandidates": 5,
+      "meanSpanSeconds": 1.567
+    },
+    "secondsPerPhoto": {
+      "median": 0.449,
+      "max": 0.449
+    },
+    "peakMemoryMB": 79,
+    "byCategory": {
+      "motionblur": {
+        "n": 1,
+        "top1": 1.0,
+        "top3": 1.0
+      }
+    }
+  },
+  "items": [
+    {
+      "still": "analysis.HEIC",
+      "category": "motionblur",
+      "best": 39,
+      "recommendations": [
+        39,
+        10,
+        57,
+        29,
+        32
+      ],
+      "decision": "alternative",
+      "confidence": "high",
+      "top1": true,
+      "top3": true,
+      "agreement": false,
+      "falseRecommendation": null,
+      "seconds": 0.449,
+      "peakMemoryMB": 79,
+      "diversity": {
+        "count": 5,
+        "minGapSeconds": 0.1,
+        "spanSeconds": 1.567
+      },
+      "sharpnessTau": 0.8
+    }
+  ]
+}

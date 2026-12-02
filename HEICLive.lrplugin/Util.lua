@@ -29,9 +29,24 @@ function Util.isStill(path)
 	return Util.STILL_EXTENSIONS[Util.extension(path)] == true
 end
 
+Util.PACKAGE_EXTENSIONS = { pvt = true, photosasset = true, photoslibrary = true, aplibrary = true, migratedphotolibrary = true }
+
+--- Directory for outputs "next to" a photo, never inside a package (AirDrop .pvt
+--- bundle, Photos library…): photos inside a package write beside the outermost one.
+function Util.safeDir(photoPath)
+	local dir = Util.dirName(photoPath)
+	local outermost
+	local probe = dir
+	while probe ~= '' and probe ~= '/' and probe ~= '.' do
+		if Util.PACKAGE_EXTENSIONS[Util.extension(probe)] then outermost = probe end
+		probe = Util.dirName(probe)
+	end
+	return outermost and Util.dirName(outermost) or dir
+end
+
 --- Folder next to the photo, e.g. /x/IMG_1234.HEIC + '_live' → /x/IMG_1234_live
 function Util.outputDir(photoPath, suffix)
-	return Util.dirName(photoPath) .. '/' .. Util.stem(photoPath) .. suffix
+	return Util.safeDir(photoPath) .. '/' .. Util.stem(photoPath) .. suffix
 end
 
 function Util.round(x, places)
@@ -53,6 +68,7 @@ function Util.formatSummary(s)
 		lines[1] = lines[1] .. string.format(' Added %d file(s) to the catalog.', s.added)
 	end
 	if s.cancelled then lines[#lines + 1] = 'Cancelled before finishing.' end
+	if s.note then lines[#lines + 1] = s.note end
 	list('Skipped', s.skipped)
 	list('Errors', s.errors)
 	return table.concat(lines, '\n')

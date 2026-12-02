@@ -1,0 +1,82 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "memoryGB": 16.0,
+    "macOS": "27.0.1"
+  },
+  "clip": {
+    "path": "build/bench/IMG_B001",
+    "frames": 90,
+    "video": {
+      "bitsPerComponent": 8,
+      "codec": "hvc1",
+      "fullRange": false,
+      "height": 1920,
+      "isHDR": false,
+      "nominalFrameRate": 30,
+      "orientation": 6,
+      "storedHeight": 1440,
+      "storedWidth": 1920,
+      "width": 1440
+    },
+    "still": [
+      3024,
+      4032
+    ]
+  },
+  "count": 500,
+  "mode": "headless, sequential, automatic selection, JPEG output",
+  "cold": {
+    "exitCode": 0,
+    "wallSeconds": 296.6,
+    "photosPerMinute": 101.1,
+    "perPhotoMs": {
+      "median": 590.2,
+      "p95": 598.7,
+      "max": 756
+    },
+    "peakRSSMB": 176.1,
+    "peakMemoryAfterPhotoMB": {
+      "first": 156.5,
+      "middle": 170.9,
+      "last": 176.1
+    },
+    "residentMemoryAfterPhotoMB": {
+      "photo1": 131,
+      "photo126": 134,
+      "photo251": 135.7,
+      "photo376": 138.4,
+      "photo500": 141.9
+    },
+    "decisions": {
+      "keptOriginal": 500
+    }
+  },
+  "cached": {
+    "exitCode": 0,
+    "wallSeconds": 99.2,
+    "photosPerMinute": 302.3,
+    "perPhotoMs": {
+      "median": 195.3,
+      "p95": 199.3,
+      "max": 250.5
+    },
+    "peakRSSMB": 70.1,
+    "peakMemoryAfterPhotoMB": {
+      "first": 54.8,
+      "middle": 64.6,
+      "last": 70.1
+    },
+    "residentMemoryAfterPhotoMB": {
+      "photo1": 51.9,
+      "photo126": 53.7,
+      "photo251": 58.2,
+      "photo376": 60.5,
+      "photo500": 61.5
+    },
+    "decisions": {
+      "keptOriginal": 500
+    }
+  },
+  "cacheBytes": 67184855
+}

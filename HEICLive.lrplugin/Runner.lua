@@ -34,6 +34,35 @@ function Runner.env()
 	}
 end
 
+--- Environment for KeyFrameSession (the selector app protocol).
+function Runner.selectorEnv(progress)
+	local LrPrefs = import 'LrPrefs'
+	local bin = LrPathUtils.child(_PLUGIN.path, 'bin')
+	return {
+		appPath = LrPathUtils.child(bin, 'LiveKeySelector.app'),
+		sessionsDir = LrPathUtils.child(LrPathUtils.child(LrPathUtils.getStandardFilePath('appData'), 'HEICLive'), 'sessions'),
+		prefs = LrPrefs.prefsForPlugin(),
+		readFile = function(p)
+			if LrFileUtils.exists(p) then return LrFileUtils.readFile(p) end
+		end,
+		writeFile = function(p, text)
+			local f = io.open(p, 'wb')
+			if not f then return false end
+			f:write(text)
+			f:close()
+			return true
+		end,
+		deleteFile = function(p)
+			if LrFileUtils.exists(p) then LrFileUtils.delete(p) end
+		end,
+		mkdirs = function(p) LrFileUtils.createAllDirectories(p) end,
+		execute = LrTasks.execute,
+		sleep = function(s) LrTasks.sleep(s) end,
+		now = function() return (import 'LrDate').currentTime() end,
+		cancelled = function() return progress:isCanceled() end,
+	}
+end
+
 --- spec = { title, prepare = function(photos) -> params|nil, work = function(ctx, photos, params) -> summary }
 function Runner.start(spec)
 	LrTasks.startAsyncTask(function()
@@ -53,8 +82,10 @@ function Runner.start(spec)
 
 			local env = Runner.env()
 			-- Copying a plugin folder can drop the executable bit or add quarantine.
+			local app = LrPathUtils.child(LrPathUtils.child(_PLUGIN.path, 'bin'), 'LiveKeySelector.app')
 			LrTasks.execute('chmod +x ' .. Util.shellQuote(env.toolPath) ..
-				' && xattr -d com.apple.quarantine ' .. Util.shellQuote(env.toolPath) .. ' 2>/dev/null')
+				' ' .. Util.shellQuote(app .. '/Contents/MacOS/LiveKeySelector') ..
+				'; xattr -dr com.apple.quarantine ' .. Util.shellQuote(env.toolPath) .. ' ' .. Util.shellQuote(app) .. ' 2>/dev/null')
 
 			local progress = LrProgressScope { title = spec.title, functionContext = context }
 			local ctx = {
@@ -67,6 +98,7 @@ function Runner.start(spec)
 					return progress:isCanceled()
 				end,
 			}
+			if spec.selector then ctx.selector = Runner.selectorEnv(progress) end
 			local summary = spec.work(ctx, photos, params)
 			progress:done()
 			LrDialogs.message(spec.title, Util.formatSummary(summary), #summary.errors > 0 and 'warning' or 'info')

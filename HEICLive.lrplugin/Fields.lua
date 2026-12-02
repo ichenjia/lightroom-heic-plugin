@@ -15,7 +15,10 @@ Fields.INFO_IDS = {
 }
 
 -- Fields describing a file this plugin generated from an original.
-Fields.DERIVED_IDS = { 'heicRole', 'sourcePhoto', 'frameOffset', 'layerRange' }
+Fields.DERIVED_IDS = { 'heicRole', 'sourcePhoto', 'frameOffset', 'layerRange', 'inheritedExposure', 'selectionReason' }
+
+-- Set on originals by the Live Key Photo selector.
+Fields.SELECTOR_IDS = { 'keyFrameStatus' }
 
 local function fmt(pattern, v)
 	if type(v) == 'number' then return string.format(pattern, v) end

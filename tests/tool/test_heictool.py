@@ -209,7 +209,8 @@ class FrameTests(Base):
     def test_video_without_still_time_uses_midpoint(self):
         d = run("frames", fx("compat.MOV"), "--out", self.tmp, "--every", "100")
         self.assertNotIn("stillImageTime", d)
-        self.assertAlmostEqual(d["keyTime"], 0.75, places=3)
+        # target is the midpoint (0.75 s); keyTime is the nearest real frame's timestamp
+        self.assertAlmostEqual(d["keyTime"], 22 / 30, places=4)
         self.assertEqual([f["index"] for f in d["frames"] if f["isKey"]], [22])
 
 

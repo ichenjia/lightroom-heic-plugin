@@ -59,7 +59,8 @@ function T.suite(name, tests)
 	end
 end
 
-for _, file in ipairs({ 'test_json', 'test_units', 'test_heictool_wrapper', 'test_plugin_structure', 'test_end_to_end' }) do
+for _, file in ipairs({ 'test_json', 'test_units', 'test_heictool_wrapper', 'test_plugin_structure', 'test_end_to_end',
+	'test_keyframe_session', 'test_selector_e2e' }) do
 	dofile(file .. '.lua')
 end
 
